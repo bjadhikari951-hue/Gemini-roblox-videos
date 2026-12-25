@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Roblox Anim Renderer</title>
+  <style>
+    @font-face { font-family: 'Poppins'; src: url('./fonts/Poppins-Bold.ttf'); font-weight: 900; }
+    @font-face { font-family: 'Archivo Black'; src: url('./fonts/ArchivoBlack-Regular.ttf'); }
+    html, body { margin: 0; padding: 0; overflow: hidden; background: #000; }
+    canvas { display: block; }
+  </style>
+</head>
+<body>
+  <canvas id="c"></canvas>
+  <script type="module">
+    import * as THREE from './3d/three.module.min.js';
+    import { createRobloxCharacter, poseCharacter } from './3d/roblox_cast.js';
+    import { WORLDS } from './3d/roblox_worlds.js';
+    import { drawCaptions } from './captions.js';
+
+    const params = new URLSearchParams(location.search);
+    const mode = params.get('mode') === 'long' ? 'long' : 'short';
+    const W = mode === 'short' ? 1080 : 1920;
+    const H = mode === 'short' ? 1920 : 1080;
+
+    const outCanvas = document.getElementById('c');
+    outCanvas.width = W; outCanvas.height = H;
+    const outCtx = outCanvas.getContext('2d');
+
+    const glCanvas = document.createElement('canvas');
+    glCanvas.width = W; glCanvas.height = H;
+    const renderer = new THREE.WebGLRenderer({ canvas: glCanvas, antialias: true, preserveDrawingBuffer: true });
+    renderer.setSize(W, H, false);
+    renderer.setPixelRatio(1);
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.05;
+
+    let WORDS = [];
+    let FILM = null;
+
+    async function boot() {
+      try {
+        try {
+          const wr = await fetch('./words.json');
+          if (wr.ok) WORDS = await wr.json();
+        } catch {}
+        const mod = await import('./shots.js');
+        FILM = mod.default || mod;
+        const fps = FILM.fps || (mode === 'short' ? 30 : 24);
+        const totalFrames = Math.ceil((FILM.duration || 10) * fps);
+        window.META = { mode, W, H, fps, totalFrames };
+
+        const scene = new THREE.Scene();
+        const camera = new THREE.PerspectiveCamera(mode === 'short' ? 44 : 36, W / H, 0.1, 120);
+        const ctx = { THREE, scene, camera, mode, W, H, createRobloxCharacter, poseCharacter, WORLDS, words: WORDS };
+        if (FILM.setup) await FILM.setup(ctx);
+
+        window.renderFrame = (f) => {
+          const t = f / fps;
+          if (FILM.render) FILM.render(t, ctx);
+          renderer.render(scene, camera);
+          outCtx.drawImage(glCanvas, 0, 0, W, H);
+          if (FILM.overlay) FILM.overlay(outCtx, W, H, t, ctx);
+          drawCaptions(outCtx, W, H, t, WORDS, mode);
+        };
+        window.ready = true;
+      } catch (e) {
+        console.error(e);
+        window.err = String(e.stack || e);
+      }
+    }
+    boot();
+  </script>
+</body>
+</html>

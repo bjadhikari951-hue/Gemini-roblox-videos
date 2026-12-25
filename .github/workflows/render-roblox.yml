@@ -1,0 +1,148 @@
+name: Render Roblox Video
+
+on:
+  workflow_dispatch:
+    inputs:
+      project:
+        description: 'Folder inside projects/ (e.g. demo_short)'
+        required: true
+        default: 'demo_short'
+      mode:
+        description: 'Video format (short=9:16 + captions, long=16:9 no captions)'
+        required: true
+        type: choice
+        options:
+          - short
+          - long
+        default: short
+      fps:
+        description: 'Frame rate (30 recommended for short, 24 for long)'
+        required: true
+        default: '30'
+      shards:
+        description: 'Parallel render shards (1-6)'
+        required: true
+        default: '4'
+      stills_only:
+        description: 'Render quick preview contact sheet only'
+        required: false
+        type: boolean
+        default: false
+
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    outputs:
+      total_frames: ${{ steps.meta.outputs.total_frames }}
+      fps: ${{ steps.meta.outputs.fps }}
+      shard_list: ${{ steps.meta.outputs.shard_list }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install Playwright & Python deps
+        run: |
+          npm install --no-save playwright
+          npx playwright install chromium --with-deps
+          pip install -q numpy scipy pillow
+      - name: Stage project & read meta
+        id: meta
+        run: |
+          P="projects/${{ inputs.project }}"
+          mkdir -p work_web
+          cp -r engine/web/* work_web/
+          cp "$P/shots.js" work_web/shots.js
+          if [ -f "$P/words.json" ]; then cp "$P/words.json" work_web/words.json; fi
+          if [ -f "$P/subs.srt" ] && [ ! -f work_web/words.json ]; then
+            python3 engine/tools/srt2words.py "$P/subs.srt" > /tmp/w.js
+            node -e "const fs=require('fs'); const s=fs.readFileSync('/tmp/w.js','utf8'); const m=s.match(/\[[\s\S]*\]/); fs.writeFileSync('work_web/words.json', m ? m[0] : '[]');"
+          fi
+          META=$(MODE="${{ inputs.mode }}" WEB=work_web node engine/tools/render.mjs --meta)
+          echo "META=$META"
+          TF=$(echo "$META" | python3 -c "import sys,json; print(json.load(sys.stdin)['totalFrames'])")
+          FPS=$(echo "$META" | python3 -c "import sys,json; print(json.load(sys.stdin)['fps'])")
+          echo "total_frames=$TF" >> "$GITHUB_OUTPUT"
+          echo "fps=$FPS" >> "$GITHUB_OUTPUT"
+          SHARDS=$(python3 -c "import json; n=max(1,min(6,int('${{ inputs.shards }}'))); print(json.dumps(list(range(n))))")
+          echo "shard_list=$SHARDS" >> "$GITHUB_OUTPUT"
+
+  render-shard:
+    needs: prepare
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJson(needs.prepare.outputs.shard_list) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install Playwright Chromium
+        run: |
+          npm install --no-save playwright
+          npx playwright install chromium --with-deps
+      - name: Render shard frames
+        run: |
+          P="projects/${{ inputs.project }}"
+          mkdir -p work_web frames
+          cp -r engine/web/* work_web/
+          cp "$P/shots.js" work_web/shots.js
+          if [ -f "$P/words.json" ]; then cp "$P/words.json" work_web/words.json; fi
+          TF="${{ needs.prepare.outputs.total_frames }}"
+          N="${{ inputs.shards }}"
+          S="${{ matrix.shard }}"
+          if [ "${{ inputs.stills_only }}" = "true" ]; then
+            if [ "$S" != "0" ]; then echo "Skipping non-zero shard for stills"; exit 0; fi
+            STEP=$(( TF > 12 ? TF / 12 : 1 ))
+            MODE="${{ inputs.mode }}" WEB=work_web node engine/tools/render.mjs frames "all" "$STEP" "0.90"
+          else
+            CHUNK=$(( (TF + N - 1) / N ))
+            A=$(( S * CHUNK ))
+            B=$(( A + CHUNK - 1 ))
+            if [ "$A" -ge "$TF" ]; then echo "Empty shard"; exit 0; fi
+            if [ "$B" -ge "$TF" ]; then B=$(( TF - 1 )); fi
+            echo "Rendering shard $S: $A-$B of $TF"
+            RESUME=1 MODE="${{ inputs.mode }}" WEB=work_web node engine/tools/render.mjs frames "${A}-${B}" 1 0.94
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: frames-${{ matrix.shard }}
+          path: frames/*.jpg
+          if-no-files-found: ignore
+
+  assemble:
+    needs: [prepare, render-shard]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: frames-*
+          path: all_frames
+          merge-multiple: true
+      - name: Install FFmpeg & Python deps
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+          pip install -q pillow numpy scipy
+      - name: Stitch video & QA sheet
+        run: |
+          mkdir -p frames out
+          cp all_frames/*.jpg frames/
+          if [ "${{ inputs.stills_only }}" = "true" ]; then
+            python3 engine/tools/sheet.py frames out/stills_sheet.jpg
+          else
+            P="projects/${{ inputs.project }}"
+            AUDIO_ARG=""
+            if [ -f "$P/voice.wav" ]; then AUDIO_ARG="$P/voice.wav"; fi
+            if [ -f "$P/voice.mp3" ] && [ -z "$AUDIO_ARG" ]; then AUDIO_ARG="$P/voice.mp3"; fi
+            bash engine/tools/finish.sh "${{ inputs.project }}" "${{ inputs.mode }}" "${{ needs.prepare.outputs.fps }}" "$AUDIO_ARG"
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: roblox-output-${{ inputs.project }}
+          path: out/*

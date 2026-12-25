@@ -1,0 +1,18 @@
+{
+  "title": "Rival Boy Robux Puddle Short",
+  "mode": "short",
+  "fps": 30,
+  "duration": 38.8,
+  "width": 1080,
+  "height": 1920,
+  "captions": true,
+  "audio": "voice.mp3",
+  "cast": [
+    "main_char",
+    "rival_boy",
+    "crush",
+    "best_friend",
+    "shopkeeper"
+  ],
+  "world": "suburban"
+}

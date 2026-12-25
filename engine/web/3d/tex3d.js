@@ -1,0 +1,41 @@
+// tex3d — procedural canvas textures (cached). White/grey bases are tinted by the material colour; patterned ones carry their own colours.
+import * as THREE from 'three';
+const TC = new Map();
+const shadeC = (c, k) => { const a = new THREE.Color(c); return '#' + (k < 0 ? a.lerp(new THREE.Color('#140c18'), -k) : a.lerp(new THREE.Color('#ffffff'), k)).getHexString(); };
+const R = (s) => () => { s = (s * 16807) % 2147483647; return (s - 1) / 2147483646; };
+function make(key, size, draw, rep = [1, 1], data = false) {
+  const k = key + '|' + rep.join(','); if (TC.has(k)) return TC.get(k);
+  const c = document.createElement('canvas'); c.width = c.height = size; const x = c.getContext('2d'); draw(x, size, R(7 + key.length * 31));
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rep[0], rep[1]); t.anisotropy = 8;
+  if (!data) t.colorSpace = THREE.SRGBColorSpace; TC.set(k, t); return t;
+}
+const speck = (x, s, r, n, a, col) => { for (let i = 0; i < n; i++) { x.globalAlpha = a * (0.3 + r()); x.fillStyle = col || (r() < 0.5 ? '#fff' : '#000'); x.fillRect(r() * s, r() * s, 1 + r() * 2, 1 + r() * 2); } x.globalAlpha = 1; };
+const brush = (x, s, r, n, cols, a = 0.12, len = 18) => { x.lineCap = 'round'; for (let i = 0; i < n; i++) { x.globalAlpha = a * (0.4 + r()); x.strokeStyle = cols[Math.floor(r() * cols.length)]; x.lineWidth = 2 + r() * 6; const px = r() * s, py = r() * s, an = (r() - 0.5) * 0.6; x.beginPath(); x.moveTo(px, py); x.lineTo(px + Math.cos(an) * len * (0.5 + r()), py + Math.sin(an) * len * (0.5 + r())); x.stroke(); } x.globalAlpha = 1; };
+const SEAM = 'rgba(26,18,22,0.85)';
+export const TEX = {
+  /** fine knit / cotton grain (tinted) */
+  knit: (rep = [4, 4]) => make('knit', 256, (x, s, r) => { x.fillStyle = '#f6f6f6'; x.fillRect(0, 0, s, s); for (let y = 0; y < s; y += 4) { x.fillStyle = 'rgba(0,0,0,.07)'; x.fillRect(0, y, s, 1); } speck(x, s, r, 3000, 0.08); }, rep),
+  /** denim twill (tinted blue by the material) */
+  denim: (rep = [3, 6]) => make('denim', 256, (x, s, r) => { x.fillStyle = '#f0f0f0'; x.fillRect(0, 0, s, s); x.strokeStyle = 'rgba(255,255,255,.25)'; x.lineWidth = 1.2; for (let i = -s; i < s * 2; i += 5) { x.beginPath(); x.moveTo(i, 0); x.lineTo(i + s * 0.5, s); x.stroke(); } speck(x, s, r, 4000, 0.12); }, rep),
+  noise: (rep = [2, 2], a = 0.1) => make('noise' + a, 256, (x, s, r) => { x.fillStyle = '#f5f5f5'; x.fillRect(0, 0, s, s); speck(x, s, r, 6000, a); }, rep),
+  stripes: (c1, c2, rep = [1, 8]) => make('st' + c1 + c2, 128, (x, s) => { x.fillStyle = c1; x.fillRect(0, 0, s, s); x.fillStyle = c2; x.fillRect(0, 0, s, s * 0.45); }, rep),
+  check: (c1, c2, c3 = '#111', rep = [4, 6]) => make('ck' + c1 + c2 + c3, 256, (x, s, r) => { x.fillStyle = c1; x.fillRect(0, 0, s, s); x.globalAlpha = 0.55; x.fillStyle = c2; for (let i = 0; i < s; i += 64) { x.fillRect(i, 0, 26, s); x.fillRect(0, i, s, 26); } x.globalAlpha = 0.35; x.fillStyle = c3; for (let i = 32; i < s; i += 64) { x.fillRect(i, 0, 4, s); x.fillRect(0, i, s, 4); } x.globalAlpha = 1; speck(x, s, r, 2000, 0.06); }, rep),
+  wood: (c1 = '#9a6a44', c2 = '#7a4e30', rep = [1, 1]) => make('wd' + c1 + c2, 512, (x, s, r) => { const n = 6; for (let i = 0; i < n; i++) { x.fillStyle = i % 2 ? c1 : c2; x.globalAlpha = 1; x.fillRect(0, i * s / n, s, s / n); x.globalAlpha = 0.18; for (let k = 0; k < 40; k++) { x.strokeStyle = r() < 0.5 ? '#000' : '#fff'; x.beginPath(); const y = i * s / n + r() * s / n; x.moveTo(0, y); x.bezierCurveTo(s * 0.3, y + r() * 6 - 3, s * 0.6, y + r() * 6 - 3, s, y); x.stroke(); } x.globalAlpha = 0.85; x.fillStyle = '#1e1410'; x.fillRect(0, i * s / n, s, 3); x.fillRect(r() * s, i * s / n, 3, s / n); } x.globalAlpha = 1; brush(x, s, r, 300, ['#ffffff', '#2a1a10'], 0.06, 40); }, rep),
+  tiles: (c1 = '#d8d2c4', g = '#9a9286', rep = [4, 4]) => make('tl' + c1 + g, 512, (x, s, r) => { x.fillStyle = shadeC(g, -0.35); x.fillRect(0, 0, s, s); const n = 4, w = s / n; for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) { const gr = x.createLinearGradient(i * w, j * w, i * w + w, j * w + w); gr.addColorStop(0, c1); gr.addColorStop(1, shadeC(c1, -0.08 - r() * 0.06)); x.fillStyle = gr; x.fillRect(i * w + 1.5, j * w + 1.5, w - 3, w - 3); } brush(x, s, r, 260, ['#ffffff', '#000000'], 0.05, 26); speck(x, s, r, 1500, 0.05); }, rep),
+  brick: (c1 = '#a8553a', m = '#cbbba6', rep = [3, 3]) => make('br' + c1 + m, 512, (x, s, r) => { x.fillStyle = shadeC(m, -0.45); x.fillRect(0, 0, s, s); const bh = s / 8, bw = s / 4; for (let j = 0; j < 8; j++) for (let i = -1; i < 5; i++) { x.fillStyle = shadeC(c1, (r() - 0.5) * 0.22); x.fillRect(i * bw + (j % 2) * bw / 2 + 3, j * bh + 3, bw - 6, bh - 6); x.fillStyle = 'rgba(255,255,255,0.12)'; x.fillRect(i * bw + (j % 2) * bw / 2 + 3, j * bh + 3, bw - 6, 4); } brush(x, s, r, 400, ['#ffffff', '#2a1a14'], 0.06, 20); }, rep),
+  asphalt: (rep = [6, 6]) => make('asph', 256, (x, s, r) => { x.fillStyle = '#5a5a60'; x.fillRect(0, 0, s, s); speck(x, s, r, 9000, 0.25); }, rep),
+  grass: (rep = [10, 10]) => make('grass2', 512, (x, s, r) => { x.fillStyle = '#649a48'; x.fillRect(0, 0, s, s); for (let i = 0; i < 40; i++) { const px = r() * s, py = r() * s, rr = 40 + r() * 80, g = x.createRadialGradient(px, py, 0, px, py, rr); g.addColorStop(0, r() < 0.5 ? 'rgba(130,180,80,0.25)' : 'rgba(70,120,45,0.22)'); g.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = g; x.fillRect(px - rr, py - rr, rr * 2, rr * 2); } x.lineCap = 'round'; for (let i = 0; i < 3200; i++) { x.strokeStyle = ['#5a9040', '#7cb055', '#4f8638', '#8cbc62'][Math.floor(r() * 4)]; x.globalAlpha = 0.45; x.lineWidth = 1.2; const px = r() * s, py = r() * s; x.beginPath(); x.moveTo(px, py); x.lineTo(px + r() * 3 - 1.5, py - 2 - r() * 4); x.stroke(); } x.globalAlpha = 1; }, rep),
+  /** painted wall: soft roller mottling + fine grain, no brush strokes (reads as a clean painted wall under toon light) */
+  plaster: (rep = [2, 2]) => make('plast2', 512, (x, s, r) => { x.fillStyle = '#efefef'; x.fillRect(0, 0, s, s); for (let i = 0; i < 90; i++) { const px = r() * s, py = r() * s, rr = 30 + r() * 90, g = x.createRadialGradient(px, py, 0, px, py, rr); const c = r() < 0.5 ? '255,255,255' : '200,196,204'; g.addColorStop(0, `rgba(${c},${0.05 + r() * 0.05})`); g.addColorStop(1, `rgba(${c},0)`); x.fillStyle = g; for (const ox of [-s, 0, s]) for (const oy of [-s, 0, s]) { x.save(); x.translate(ox, oy); x.fillRect(px - rr, py - rr, rr * 2, rr * 2); x.restore(); } } speck(x, s, r, 2500, 0.025); }, rep),
+  /** wallpaper (tinted by the material colour): kind stripes | dots | diamonds | leaves */
+  paper: (kind = 'stripes', rep = [3, 2]) => make('pap' + kind, 512, (x, s, r) => { x.fillStyle = '#f2f2f2'; x.fillRect(0, 0, s, s); x.fillStyle = 'rgba(0,0,0,0.075)'; x.strokeStyle = 'rgba(0,0,0,0.08)';
+    if (kind === 'stripes') for (let i = 0; i < s; i += 64) { x.fillRect(i, 0, 26, s); x.fillRect(i + 34, 0, 4, s); }
+    if (kind === 'dots') for (let j = 0; j < 8; j++) for (let i = 0; i < 8; i++) { x.beginPath(); x.arc(i * 64 + (j % 2) * 32 + 16, j * 64 + 16, 6, 0, 7); x.fill(); }
+    if (kind === 'diamonds') { x.lineWidth = 3; for (let i = -s; i < s * 2; i += 64) { x.beginPath(); x.moveTo(i, 0); x.lineTo(i + s, s); x.stroke(); x.beginPath(); x.moveTo(i, s); x.lineTo(i + s, 0); x.stroke(); } }
+    if (kind === 'leaves') for (let k = 0; k < 40; k++) { const px = r() * s, py = r() * s, an = r() * 6.3; x.save(); x.translate(px, py); x.rotate(an); x.beginPath(); x.ellipse(0, 0, 14, 6, 0, 0, 7); x.fill(); x.restore(); }
+    speck(x, s, r, 1500, 0.02); }, rep),
+  sand: (rep = [8, 8]) => make('sand', 256, (x, s, r) => { x.fillStyle = '#d9bf85'; x.fillRect(0, 0, s, s); speck(x, s, r, 8000, 0.16); }, rep),
+  cobble: (rep = [4, 4]) => make('cob', 256, (x, s, r) => { x.fillStyle = '#6d655c'; x.fillRect(0, 0, s, s); for (let j = 0; j < 8; j++) for (let i = 0; i < 8; i++) { x.fillStyle = `hsl(30,${8 + r() * 10}%,${48 + r() * 16}%)`; x.beginPath(); x.ellipse(i * 32 + 16 + (j % 2) * 8, j * 32 + 16, 13, 12, 0, 0, Math.PI * 2); x.fill(); } speck(x, s, r, 2000, 0.1); }, rep),
+  /** fabric roughness/bump-ish data map (not colour) */
+  rough: (rep = [4, 4]) => make('rough', 128, (x, s, r) => { x.fillStyle = '#bbb'; x.fillRect(0, 0, s, s); speck(x, s, r, 2500, 0.3); }, rep, true),
+};
