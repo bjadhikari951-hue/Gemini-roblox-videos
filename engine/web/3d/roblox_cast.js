@@ -486,11 +486,14 @@ export function poseCharacter(rig, pose = 'idle', t = 0, expr = 'neutral', talk 
     rig.lastFaceKey = key;
   }
 
-  // Reset base
-  body.position.y = 1.1 + Math.sin(t * 2.4 + blinkSeed) * 0.018;
+  // Reset base (keep legs attached to body!)
+  const bob = Math.sin(t * 2.4 + blinkSeed) * 0.016;
+  body.position.set(0, 1.1 + bob, 0);
   body.rotation.set(0, 0, 0);
   headGroup.rotation.set(Math.sin(t * 1.1 + blinkSeed) * 0.03, Math.sin(t * 0.8 + blinkSeed) * 0.04, 0);
-  armL.rotation.set(0, 0, 0.06); armR.rotation.set(0, 0, -0.06);
+  armL.position.z = 0; armR.position.z = 0;
+  armL.rotation.set(0, 0, 0.07); armR.rotation.set(0, 0, -0.07);
+  legL.position.y = 1.06 + bob; legR.position.y = 1.06 + bob;
   legL.rotation.set(0, 0, 0); legR.rotation.set(0, 0, 0);
 
   if (pose === 'walk' || pose === 'run') {
@@ -504,11 +507,14 @@ export function poseCharacter(rig, pose = 'idle', t = 0, expr = 'neutral', talk 
   } else if (pose === 'wave') {
     armR.rotation.set(0, 0, -2.55 + Math.sin(t * 10) * 0.25);
   } else if (pose === 'armsCrossed') {
-    armL.rotation.set(-1.1, 0.45, 0.55); armR.rotation.set(-1.1, -0.45, -0.55);
+    armL.position.z = 0.22; armR.position.z = 0.22;
+    armL.rotation.set(-1.15, 0.12, 0.32); armR.rotation.set(-1.15, -0.12, -0.32);
   } else if (pose === 'thumbsUp') {
-    armR.rotation.set(-1.35, -0.2, -0.18);
+    armR.position.z = 0.18;
+    armR.rotation.set(-1.32, -0.08, -0.12);
   } else if (pose === 'handsClasped') {
-    armL.rotation.set(-0.78, 0.35, 0.25); armR.rotation.set(-0.78, -0.35, -0.25);
+    armL.position.z = 0.22; armR.position.z = 0.22;
+    armL.rotation.set(-0.68, 0.08, 0.22); armR.rotation.set(-0.68, -0.08, -0.22);
   } else if (pose === 'point') {
     armR.rotation.set(-1.45, -0.1, 0);
   } else if (pose === 'cheer') {
@@ -521,8 +527,12 @@ export function poseCharacter(rig, pose = 'idle', t = 0, expr = 'neutral', talk 
     armL.rotation.set(-0.55 + Math.sin(t * 5) * 0.18, 0.2, 0.2);
     armR.rotation.set(-0.65 + Math.cos(t * 5.6) * 0.22, -0.2, -0.2);
   } else if (pose === 'shockJump') {
-    body.position.y = 1.24 + Math.abs(Math.sin(t * 12)) * 0.08;
-    armL.rotation.set(-0.4, 0, 1.3); armR.rotation.set(-0.4, 0, -1.3);
+    const j = 0.10 + Math.abs(Math.sin(t * 11)) * 0.08;
+    body.position.y = 1.1 + j;
+    legL.position.y = 1.06 + j;
+    legR.position.y = 1.06 + j;
+    armL.position.z = 0.12; armR.position.z = 0.12;
+    armL.rotation.set(-0.25, 0, 0.55); armR.rotation.set(-0.25, 0, -0.55);
   } else if (pose === 'shrug') {
     armL.rotation.set(-0.4, 0, 0.65); armR.rotation.set(-0.4, 0, -0.65);
     headGroup.rotation.z = 0.1;

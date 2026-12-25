@@ -15,12 +15,12 @@ export function drawCaptions(ctx, W, H, t, words, mode = 'short') {
   const chunk = words.slice(start, start + groupSize);
 
   ctx.save();
-  const y = H * 0.77;
-  const fontSize = Math.round(W * 0.072);
+  const y = H * 0.80;
+  const fontSize = Math.round(W * 0.062);
   ctx.font = `900 ${fontSize}px 'Poppins', 'Archivo Black', sans-serif`;
   ctx.textBaseline = 'middle';
 
-  const gap = fontSize * 0.34;
+  const gap = fontSize * 0.44;
   const widths = chunk.map(w => ctx.measureText(w.w.toUpperCase()).width);
   const totalW = widths.reduce((a, b) => a + b, 0) + gap * (chunk.length - 1);
   let x = (W - totalW) / 2;
