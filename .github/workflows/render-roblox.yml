@@ -55,7 +55,13 @@ jobs:
           P="projects/${{ inputs.project }}"
           mkdir -p work_web
           cp -r engine/web/* work_web/
-          cp "$P/shots.js" work_web/shots.js
+          if [ -d "$P/assets" ]; then cp -r "$P/assets" work_web/assets; fi
+          if [ -f "$P/shots_25d.js" ]; then
+            cp "$P/shots_25d.js" work_web/shots_25d.js
+            cp engine/web/index_25d.html work_web/index.html
+          else
+            cp "$P/shots.js" work_web/shots.js
+          fi
           if [ -f "$P/words.json" ]; then cp "$P/words.json" work_web/words.json; fi
           if [ -f "$P/subs.srt" ] && [ ! -f work_web/words.json ]; then
             python3 engine/tools/srt2words.py "$P/subs.srt" > /tmp/w.js
@@ -91,7 +97,13 @@ jobs:
           P="projects/${{ inputs.project }}"
           mkdir -p work_web frames
           cp -r engine/web/* work_web/
-          cp "$P/shots.js" work_web/shots.js
+          if [ -d "$P/assets" ]; then cp -r "$P/assets" work_web/assets; fi
+          if [ -f "$P/shots_25d.js" ]; then
+            cp "$P/shots_25d.js" work_web/shots_25d.js
+            cp engine/web/index_25d.html work_web/index.html
+          else
+            cp "$P/shots.js" work_web/shots.js
+          fi
           if [ -f "$P/words.json" ]; then cp "$P/words.json" work_web/words.json; fi
           TF="${{ needs.prepare.outputs.total_frames }}"
           N="${{ inputs.shards }}"
